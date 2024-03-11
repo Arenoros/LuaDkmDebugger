@@ -1,5 +1,4 @@
 #define WIN32_LEAN_AND_MEAN
-#include <cstdint>
 #include <windows.h>
 
 extern "C" {
@@ -104,24 +103,15 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
 namespace Lua_5_4 {
     typedef unsigned char lu_byte;
     typedef signed char ls_byte;
-    typedef struct lua_State lua_State;
-    typedef int64_t lua_Integer;
-    /* type of numbers in Lua */
-    typedef double lua_Number;
-    /*
-    ** Type for C functions registered with Lua
-    */
-    typedef int (*lua_CFunction)(lua_State* L);
+
     struct GCObject;
 
     union Value {
         struct GCObject* gc; /* collectable objects */
         void* p;             /* light userdata */
-        lua_CFunction f;     /* light C functions */
-        lua_Integer i;       /* integer numbers */
-        lua_Number n;        /* float numbers */
-        /* not used, but may avoid warnings for uninitialized value */
-        lu_byte ub;
+        void* f;             /* light C functions */
+        long long i;         /* integer numbers */
+        double n;            /* float numbers */
     };
 
     struct TValue {
@@ -131,11 +121,6 @@ namespace Lua_5_4 {
 
     union StackValue {
         TValue val;
-        struct {
-            Value value_;
-            lu_byte tt_;
-            unsigned short delta;
-        } tbclist;
     };
 
     typedef StackValue* StkId;
@@ -146,17 +131,12 @@ namespace Lua_5_4 {
     struct Upvaldesc;
     struct TString;
     struct AbsLineInfo;
-    /*
-     ** Common Header for all collectable objects (in macro form, to be
-     ** included in other objects)
-     */
-#define CommonHeader                                                                                                   \
-    struct GCObject* next;                                                                                             \
-    lu_byte tt;                                                                                                        \
-    lu_byte marked
 
     struct Proto {
-        CommonHeader;
+        GCObject* next;
+        lu_byte tt;
+        lu_byte marked;
+
         lu_byte numparams; /* number of fixed (named) parameters */
         lu_byte is_vararg;
         lu_byte maxstacksize; /* number of registers needed by this function */
@@ -179,126 +159,62 @@ namespace Lua_5_4 {
         TString* source;          /* used for debug information */
         GCObject* gclist;
     };
-    typedef struct UpVal {
-        CommonHeader;
-        union {
-            TValue* p;        /* points to stack or to its own value */
-            ptrdiff_t offset; /* used while the stack is being reallocated */
-        } v;
-        union {
-            struct {                /* (when open) */
-                struct UpVal* next; /* linked list */
-                struct UpVal** previous;
-            } open;
-            TValue value; /* the value (when closed) */
-        } u;
-    } UpVal;
-#define ClosureHeader                                                                                                  \
-    CommonHeader;                                                                                                      \
-    lu_byte nupvalues;                                                                                                 \
-    GCObject* gclist
 
     struct LClosure {
-        ClosureHeader;
+        GCObject* next;
+        lu_byte tt;
+        lu_byte marked;
+
+        lu_byte nupvalues;
+        GCObject* gclist;
+
         struct Proto* p;
-        UpVal* upvals[1]; /* list of upvalues */
+
+        // Don't care for other fields
     };
-    typedef union {
-        StkId p;          /* actual pointer */
-        ptrdiff_t offset; /* used while the stack is being reallocated */
-    } StkIdRel;
-
-#if !defined(l_signalT)
-#    include <signal.h>
-#    define l_signalT sig_atomic_t
-#endif
-
-    typedef ptrdiff_t lua_KContext;
-
-    typedef int (*lua_KFunction)(lua_State* L, int status, lua_KContext ctx);
 
     struct CallInfo {
-        StkIdRel func;                    /* function index in the stack */
-        StkIdRel top;                     /* top for this function */
-        struct CallInfo *previous, *next; /* dynamic call link */
-        union {
-            struct { /* only for Lua functions */
-                const Instruction* savedpc;
-                volatile l_signalT trap;
-                int nextraargs; /* # of extra arguments in vararg functions */
-            } l;
-            struct {             /* only for C functions */
-                lua_KFunction k; /* continuation in case of yields */
-                ptrdiff_t old_errfunc;
-                lua_KContext ctx; /* context info. in case of yields */
-            } c;
-        } u;
-        union {
-            int funcidx;                  /* called-function index */
-            int nyield;                   /* number of values yielded */
-            int nres;                     /* number of values returned */
-            struct {                      /* info about transferred values (for call/return hooks) */
-                unsigned short ftransfer; /* offset of first value transferred */
-                unsigned short ntransfer; /* number of values transferred */
-            } transferinfo;
-        } u2;
-        short nresults; /* expected number of results from this function */
-        unsigned short callstatus;
+        StkId func; /* function index in the stack */
+
+        // Don't care for other fields
     };
-#define LUA_IDSIZE 60
+
     struct lua_Debug {
         int event;
-        const char* name;           /* (n) */
-        const char* namewhat;       /* (n) 'global', 'local', 'field', 'method' */
-        const char* what;           /* (S) 'Lua', 'C', 'main', 'tail' */
-        const char* source;         /* (S) */
-        size_t srclen;              /* (S) */
-        int currentline;            /* (l) */
-        int linedefined;            /* (S) */
-        int lastlinedefined;        /* (S) */
-        unsigned char nups;         /* (u) number of upvalues */
-        unsigned char nparams;      /* (u) number of parameters */
-        char isvararg;              /* (u) */
-        char istailcall;            /* (t) */
-        unsigned short ftransfer;   /* (r) index of first value transferred */
-        unsigned short ntransfer;   /* (r) number of transferred values */
-        char short_src[LUA_IDSIZE]; /* (S) */
-        /* private part */
-        struct CallInfo* i_ci; /* active function */
+        const char* name;      /* (n) */
+        const char* namewhat;  /* (n) 'global', 'local', 'field', 'method' */
+        const char* what;      /* (S) 'Lua', 'C', 'main', 'tail' */
+        const char* source;    /* (S) */
+        size_t srclen;         /* (S) */
+        int currentline;       /* (l) */
+        int linedefined;       /* (S) */
+        int lastlinedefined;   /* (S) */
+        unsigned char nups;    /* (u) number of upvalues */
+        unsigned char nparams; /* (u) number of parameters */
+        char isvararg;         /* (u) */
+        char istailcall;       /* (t) */
+
+        // Don't care for other fields
     };
 
     struct global_State;
-    /*
-     ** Functions to be called by the debugger in specific events
-     */
-    typedef void (*lua_Hook)(lua_State* L, lua_Debug* ar);
+
     struct lua_State {
-        CommonHeader;
+        GCObject* next;
+        lu_byte tt;
+        lu_byte marked;
         lu_byte status;
         lu_byte allowhook;
         unsigned short nci; /* number of items in 'ci' list */
-        StkIdRel top;       /* first free slot in the stack */
+        StkId top;          /* first free slot in the stack */
         global_State* l_G;
-        CallInfo* ci;        /* call info for current function */
-        StkIdRel stack_last; /* end of stack (last element + 1) */
-        StkIdRel stack;      /* stack base */
-        UpVal* openupval;    /* list of open upvalues in this stack */
-        StkIdRel tbclist;    /* list of to-be-closed variables */
-        GCObject* gclist;
-        struct lua_State* twups;      /* list of threads with open upvalues */
-        struct lua_longjmp* errorJmp; /* current error recover point */
-        CallInfo base_ci;             /* CallInfo for first level (C calling Lua) */
-        volatile lua_Hook hook;
-        ptrdiff_t errfunc; /* current error handling function (stack index) */
-        uint32_t nCcalls;  /* number of nested (non-yieldable | C)  calls */
-        int oldpc;         /* last pc traced */
-        int basehookcount;
-        int hookcount;
-        volatile l_signalT hookmask;
+        CallInfo* ci; /* call info for current function */
     };
 
     struct TString {
-        CommonHeader;
+        GCObject* next;
+        lu_byte tt;
+        lu_byte marked;
         lu_byte extra;  /* reserved words for short strings; "has hash" for longs */
         lu_byte shrlen; /* length for short strings */
         unsigned int hash;
@@ -306,7 +222,7 @@ namespace Lua_5_4 {
             size_t lnglen;         /* length for long strings */
             struct TString* hnext; /* linked list for hash table */
         } u;
-        char contents[1];
+
         // Ignore 'char contents[1]' field, we want the end of the string struct to land on string start
     };
 }  // namespace Lua_5_4
@@ -839,8 +755,8 @@ extern "C" __declspec(dllexport) void LuaHelperHook_5_4(Lua_5_4::lua_State* L, L
     LuaHelperStepHook(ar->event);
 #endif
 
-    if (L->ci && (L->ci->func.p->val.tt_ & 0x3f) == 6) {
-        auto proto = ((Lua_5_4::LClosure*)L->ci->func.p->val.value_.gc)->p;
+    if (L->ci && (L->ci->func->val.tt_ & 0x3f) == 6) {
+        auto proto = ((Lua_5_4::LClosure*)L->ci->func->val.value_.gc)->p;
 
         const char* sourceName = (char*)proto->source + sizeof(Lua_5_4::TString);
 
