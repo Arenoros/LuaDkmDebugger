@@ -2660,8 +2660,12 @@ namespace LuaDkmDebuggerComponent
                         }
 
                         var fileName = script.Value.resolvedFileName;
+                        var sourceDocumentName = sourceFileId.DocumentName;
 
-                        if (string.Compare(sourceFileId.DocumentName, fileName, true) == 0)
+                        // Comparing file paths with ignoring case.
+                        // OK for windows, but may be problematic with unix based operating systems.
+                        // VS is not intended for usage with something else, so...
+                        if (String.Equals(fileName, sourceDocumentName, StringComparison.OrdinalIgnoreCase))
                         {
                             var dataItem = new LuaResolvedDocumentItem
                             {
