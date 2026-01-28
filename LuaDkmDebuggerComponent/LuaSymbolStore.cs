@@ -87,7 +87,18 @@ namespace LuaDkmDebuggerComponent
             if (!knownScripts.ContainsKey(scriptName))
                 knownScripts.Add(scriptName, new LuaScriptSymbols { sourceFileName = scriptName, scriptContent = scriptContent, sha1Hash = sha1Hash });
             else
+            {
+                if(knownSources.ContainsKey(scriptName))
+                {
+                    var sourceSymbols = knownSources[scriptName];
+                    if(functionNames.ContainsKey(sourceSymbols.address))
+                    {
+                        functionNames.Remove(sourceSymbols.address);
+                    }
+                    knownSources.Remove(scriptName);
+                }
                 knownScripts[scriptName] = new LuaScriptSymbols { sourceFileName = scriptName, scriptContent = scriptContent, sha1Hash = sha1Hash };
+            }
         }
 
         public LuaScriptSymbols FetchScriptSource(string sourceFileName)
