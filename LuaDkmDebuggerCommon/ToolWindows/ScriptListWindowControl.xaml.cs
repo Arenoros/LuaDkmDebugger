@@ -6,6 +6,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 
 namespace LuaDkmDebugger.ToolWindows
 {
@@ -25,40 +26,38 @@ namespace LuaDkmDebugger.ToolWindows
             InitializeComponent();
 
             ScriptList.ItemsSource = _state.scripts;
+            ScriptList.MouseDoubleClick += ScriptList_MouseDoubleClick;
 
             StatusText1.Text = _state.statusText1;
             StatusText2.Text = _state.statusText2;
         }
 
-        private void ListViewItem_DoubleClick(object sender, RoutedEventArgs args)
+        private void ScriptList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
 
-            if (sender is ListViewItem row)
+            if (ScriptList.SelectedItem is ScriptEntry scriptEntry)
             {
-                if (row.Content is ScriptEntry scriptEntry)
+                try
                 {
-                    try
+                    if (scriptEntry.status == "Stored in memory" && scriptEntry.content.Length > 0)
                     {
-                        if (scriptEntry.status == "Stored in memory" && scriptEntry.content.Length > 0)
-                        {
-                            File.WriteAllText(scriptEntry.path, scriptEntry.content);
+                        File.WriteAllText(scriptEntry.path, scriptEntry.content);
 
-                            scriptEntry.status = "Loaded from memory";
-                        }
-
-                        var cmdobj = _state.dte.Commands.Item("File.OpenFile");
-
-                        // Support filenames and directories with whitespaces in path.
-                        string name = $"\"{scriptEntry.path}\"";
-                        object none = null;
-
-                        _state.dte.Commands.Raise(cmdobj.Guid, cmdobj.ID, name, none);
+                        scriptEntry.status = "Loaded from memory";
                     }
-                    catch (Exception e)
-                    {
-                        Debug.WriteLine($"Failed to open file with: {e}");
-                    }
+
+                    var cmdobj = _state.dte.Commands.Item("File.OpenFile");
+
+                    // Support filenames and directories with whitespaces in path.
+                    string name = $"\"{scriptEntry.path}\"";
+                    object none = null;
+
+                    _state.dte.Commands.Raise(cmdobj.Guid, cmdobj.ID, name, none);
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"Failed to open file with: {ex}");
                 }
             }
         }
